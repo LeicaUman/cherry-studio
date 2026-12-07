@@ -1,0 +1,94 @@
+name: Local Voice Build
+
+# Personal fork helper: builds a Windows x64 package that carries the
+# OpenAI-compatible cloud voice adapters (see src/main/ai/voice/localAdapters/cloud.ts).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch or SHA to build"
+        required: true
+        default: "local/2026-12-08-cloud-voice"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-voice-build-${{ github.event.inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-win-x64:
+    name: Windows x64 (portable + setup)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.ref }}
+          fetch-depth: 1
+          submodules: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: ".node-version"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_OUTPUT
+
+      - name: Cache pnpm dependencies
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Typecheck
+        run: pnpm typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Build Windows x64
+        run: pnpm build:win:x64
+        env:
+          ELECTRON_BUILDER_7Z_FILTER: BCJ
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_OPTIONS: --max-old-space-size=8192
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: List artifacts
+        shell: bash
+        run: ls -la dist || true
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: cherry-studio-win-x64-cloud-voice
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            dist/*-win-x64-portable.exe
+            dist/*-win-x64-setup.exe
+
+      - name: Summary
+        shell: bash
+        run: |
+          {
+            echo "## Local voice build"
+            echo ""
+            echo "Ref: \`${{ github.event.inputs.ref }}\`"
+            echo ""
+            echo "Artifacts:"
+            ls -la dist/*-win-x64-portable.exe dist/*-win-x64-setup.exe 2>/dev/null || echo "none"
+          } >> $GITHUB_STEP_SUMMARY
