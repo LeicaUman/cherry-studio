@@ -6914,6 +6914,8 @@
   "settings.voice.model.qwen3_tts": "Qwen3-TTS CustomVoice（8-bit）",
   "settings.voice.model.windows_asr": "Windows 系统语音识别",
   "settings.voice.model.windows_tts": "Windows 系统语音",
+  "settings.voice.model.cloud_asr": "云端语音识别（OpenAI 兼容）",
+  "settings.voice.model.cloud_tts": "云端语音合成（OpenAI 兼容）",
   "settings.voice.mouse_hold.description": "在听写输入框内按住鼠标左键 800 毫秒开始说话，松开后插入文字。拖动选择文字不会触发。",
   "settings.voice.mouse_hold.label": "长按鼠标语音输入",
   "settings.voice.playback.error.aborted": "语音播放已取消。",

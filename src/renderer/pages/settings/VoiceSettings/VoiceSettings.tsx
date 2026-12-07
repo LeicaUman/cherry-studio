@@ -45,6 +45,8 @@ import { isVoiceRecognitionOff, VOICE_RECOGNITION_OFF } from '@renderer/utils/vo
 import {
   APPLE_ASR_MODEL_ID,
   APPLE_TTS_MODEL_ID,
+  CLOUD_ASR_MODEL_ID,
+  CLOUD_TTS_MODEL_ID,
   FUNASR_MODEL_ID,
   QWEN3_ASR_MODEL_ID,
   DOWNLOADABLE_TRANSCRIPTION_BUNDLES,
@@ -118,7 +120,9 @@ const MODEL_LABEL_KEYS: Record<LocalVoiceModelId, string> = {
   [FUNASR_MODEL_ID]: 'settings.voice.model.funasr',
   [QWEN3_ASR_MODEL_ID]: 'settings.voice.model.qwen3_asr',
   [WINDOWS_ASR_MODEL_ID]: 'settings.voice.model.windows_asr',
-  [WINDOWS_TTS_MODEL_ID]: 'settings.voice.model.windows_tts'
+  [WINDOWS_TTS_MODEL_ID]: 'settings.voice.model.windows_tts',
+  [CLOUD_ASR_MODEL_ID]: 'settings.voice.model.cloud_asr',
+  [CLOUD_TTS_MODEL_ID]: 'settings.voice.model.cloud_tts'
 }
 
 function statusKey(status: StatusState): string {
