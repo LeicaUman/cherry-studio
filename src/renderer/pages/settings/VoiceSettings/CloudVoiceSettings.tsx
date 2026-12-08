@@ -55,19 +55,36 @@ export function CloudVoiceSettings() {
   const { t } = useTranslation()
   const [value, setValue] = useState<CloudVoiceSettingsState>(EMPTY)
   const [feedback, setFeedback] = useState<Feedback>({ kind: 'idle' })
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     void voiceService
       .getCloudVoiceSettings()
       .then((settings) => {
-        if (!cancelled) setValue({ ...settings, protocol: settings.protocol as CloudProtocol })
+        if (cancelled) return
+        setValue({ ...settings, protocol: settings.protocol as CloudProtocol })
+        setLoaded(true)
       })
-      .catch(() => undefined)
+      .catch(() => setLoaded(true))
     return () => {
       cancelled = true
     }
   }, [])
+
+  // 边填边存：不再依赖用户点「保存」，否则填完直接点试听会拿到空 key。
+  useEffect(() => {
+    if (!loaded) return
+    const timer = setTimeout(() => {
+      void voiceService
+        .saveCloudVoiceSettings(value)
+        .then(() => setFeedback({ kind: 'saved' }))
+        .catch((error: unknown) =>
+          setFeedback({ kind: 'error', detail: error instanceof Error ? error.message : String(error) })
+        )
+    }, 600)
+    return () => clearTimeout(timer)
+  }, [loaded, value])
 
   const update = (patch: Partial<CloudVoiceSettingsState>) => setValue((current) => ({ ...current, ...patch }))
 
