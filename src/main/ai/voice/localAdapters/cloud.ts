@@ -1,5 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import type { SpeechModelV3, TranscriptionModelV3 } from '@ai-sdk/provider'
 import { app } from 'electron'
@@ -66,24 +66,50 @@ interface CloudVoiceConfig {
   asr?: TranscriptionEndpointConfig
 }
 
-let cached: { mtimeMs: number; value: CloudVoiceConfig } | undefined
+let cached: { key: string; value: CloudVoiceConfig } | undefined
 
-function configPath(): string {
-  return join(app.getPath('userData'), CLOUD_CONFIG_FILE)
+function safePath(name: 'userData' | 'appData' | 'exe'): string | undefined {
+  try {
+    return app.getPath(name)
+  } catch {
+    return undefined
+  }
+}
+
+/** Ordered candidates so a portable copy and an installed copy can share one file. */
+function candidatePaths(): string[] {
+  const paths: string[] = []
+  const explicit = process.env.CHERRY_CLOUD_VOICE_CONFIG?.trim()
+  if (explicit) paths.push(explicit)
+  const userData = safePath('userData')
+  if (userData) {
+    paths.push(join(userData, CLOUD_CONFIG_FILE))
+    paths.push(join(userData, 'Data', CLOUD_CONFIG_FILE))
+  }
+  const appData = safePath('appData')
+  if (appData) paths.push(join(appData, 'CherryStudio', CLOUD_CONFIG_FILE))
+  const exe = safePath('exe')
+  if (exe) paths.push(join(dirname(exe), CLOUD_CONFIG_FILE))
+  paths.push(join(process.cwd(), CLOUD_CONFIG_FILE))
+  return paths
 }
 
 async function readConfig(): Promise<CloudVoiceConfig> {
-  const path = configPath()
-  try {
-    const info = await stat(path)
-    if (cached?.mtimeMs === info.mtimeMs) return cached.value
-    const value = JSON.parse(await readFile(path, 'utf8')) as CloudVoiceConfig
-    cached = { mtimeMs: info.mtimeMs, value: typeof value === 'object' && value !== null ? value : {} }
-    return cached.value
-  } catch {
-    cached = undefined
-    return {}
+  for (const path of candidatePaths()) {
+    try {
+      const info = await stat(path)
+      const key = `${path}|${info.mtimeMs}`
+      if (cached?.key === key) return cached.value
+      const parsed = JSON.parse(await readFile(path, 'utf8')) as CloudVoiceConfig
+      const value = typeof parsed === 'object' && parsed !== null ? parsed : {}
+      cached = { key, value }
+      return value
+    } catch {
+      continue
+    }
   }
+  cached = undefined
+  return {}
 }
 
 function trimmed(value: string | undefined): string | undefined {
