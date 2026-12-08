@@ -71,6 +71,8 @@ export function CloudVoiceSettings() {
   const test = async () => {
     setFeedback({ kind: 'saving' })
     try {
+      // 先落盘再测：否则测的是上一次保存的配置，容易误判成 key 不对。
+      await voiceService.saveCloudVoiceSettings(value)
       const result = await voiceService.testCloudVoice()
       setFeedback(result.ok ? { kind: 'ok' } : { kind: 'error', detail: result.message ?? 'failed' })
     } catch (error) {
