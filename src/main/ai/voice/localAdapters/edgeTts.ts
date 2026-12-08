@@ -19,7 +19,7 @@ import type { SpeechModelDefinition } from '../voiceModelTypes'
 import type { VoiceEnvironment } from '../voicePlatform'
 import { checkAbort, VoiceRuntimeError } from '../VoiceRuntimeError'
 import { logVoiceFailure } from './cloud'
-import { decodeWebm } from './decodeWebm'
+import { decodeEdgeAudio } from './edgeAudio'
 import { completeSpeechOperation } from './sdkOperations'
 
 /**
@@ -371,7 +371,7 @@ export function createEdgeSpeechModel(options: SpeechOptions): SpeechModelV3 {
       const voice = EDGE_TTS_VOICES.find((candidate) => candidate.id === options.voice) ?? EDGE_TTS_VOICES[0]
       const webm = await synthesize(input.text, voice.id, options.speed, input.abortSignal)
       checkAbort(input.abortSignal)
-      const decoded = await decodeWebm({ audio: webm, mimeType: 'audio/webm;codecs=opus' }, input.abortSignal)
+      const decoded = await decodeEdgeAudio(webm, input.abortSignal)
       checkAbort(input.abortSignal)
       return { audio: decoded.wav, warnings: [], response: { timestamp: new Date(), modelId: EDGE_TTS_MODEL_ID } }
     }
