@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { appendFile, readFile, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 import type { SpeechModelV3, TranscriptionModelV3 } from '@ai-sdk/provider'
@@ -16,45 +16,63 @@ import {
   type LocalSpeechVoice,
   type LocalVoiceModelFacts
 } from '@shared/ai/localVoice'
+
 import type { LocalVoiceStatus, SpeechModelDefinition, TranscriptionModelDefinition } from '../voiceModelTypes'
 import type { VoiceEnvironment } from '../voicePlatform'
 import { checkAbort, VoiceRuntimeError } from '../VoiceRuntimeError'
 import { completeSpeechOperation, completeTranscriptionOperation } from './sdkOperations'
 
 /**
- * Cloud (OpenAI-compatible) speech endpoints.
- *
- * Configuration lives next to the app data in `cloud-voice.json` so no settings UI is required:
+ * Cloud speech endpoints, configured outside the app in `cloud-voice.json`:
  *
  * {
- *   "tts": { "baseUrl": "https://api.siliconflow.cn/v1", "apiKey": "sk-...", "model": "FunAudioLLM/CosyVoice2-0.5B",
- *            "voice": "FunAudioLLM/CosyVoice2-0.5B:alex", "responseFormat": "wav", "speed": 1 },
- *   "asr": { "baseUrl": "https://api.siliconflow.cn/v1", "apiKey": "sk-...", "model": "FunAudioLLM/SenseVoiceSmall" }
+ *   "protocol": "dashscope",                                  // "openai" (default) | "dashscope"
+ *   "tts": { "baseUrl": "https://dashscope.aliyuncs.com", "apiKey": "sk-...",
+ *            "model": "cosyvoice-v3-flash", "voice": "longanyang", "format": "wav" },
+ *   "asr": { "baseUrl": "https://dashscope.aliyuncs.com", "apiKey": "sk-...",
+ *            "model": "qwen3-asr-flash" }
  * }
  *
- * `baseUrl` may also be the full endpoint (`.../v1/audio/speech`); an empty `apiKey` is allowed for local gateways.
+ * The file is looked up in userData, userData/Data, %APPDATA%/CherryStudio, the executable directory and the
+ * working directory, or wherever `CHERRY_CLOUD_VOICE_CONFIG` points.
+ *
+ * - protocol "openai": POST {baseUrl}/audio/speech and POST {baseUrl}/audio/transcriptions (multipart).
+ * - protocol "dashscope" (Aliyun Bailian): POST {root}/api/v1/services/audio/tts/SpeechSynthesizer, then download
+ *   the returned audio URL; POST {root}/api/v1/services/aigc/multimodal-generation/generation with a base64 audio
+ *   data URI for transcription.
  */
 export const CLOUD_CONFIG_FILE = 'cloud-voice.json'
+const CLOUD_LOG_FILE = 'cloud-voice-error.log'
 
 const REQUEST_TIMEOUT_MS = 60_000
 const SPEECH_ENDPOINT = 'audio/speech'
 const TRANSCRIPTION_ENDPOINT = 'audio/transcriptions'
+const DASHSCOPE_TTS_PATH = 'api/v1/services/audio/tts/SpeechSynthesizer'
+const DASHSCOPE_ASR_PATH = 'api/v1/services/aigc/multimodal-generation/generation'
+const DASHSCOPE_MAX_AUDIO_BYTES = 10 * 1024 * 1024
 
 /** Locales offered by the cloud transcription model; the API only receives the language subtag. */
 export const CLOUD_ASR_LOCALES = ['zh-CN', 'en-US', 'ja-JP', 'ko-KR'] as const
 export const CLOUD_ASR_DEFAULT_LOCALE = 'zh-CN'
 
+type CloudProtocol = 'openai' | 'dashscope'
+
 interface SpeechEndpointConfig {
+  protocol?: string
   baseUrl?: string
   apiKey?: string
   model?: string
   voice?: string
   voices?: readonly { id: string; name?: string; locale?: string }[]
+  /** OpenAI: `response_format`. DashScope: `format`. */
   responseFormat?: string
+  format?: string
   speed?: number
+  sampleRate?: number
 }
 
 interface TranscriptionEndpointConfig {
+  protocol?: string
   baseUrl?: string
   apiKey?: string
   model?: string
@@ -62,11 +80,13 @@ interface TranscriptionEndpointConfig {
 }
 
 interface CloudVoiceConfig {
+  protocol?: string
   tts?: SpeechEndpointConfig
   asr?: TranscriptionEndpointConfig
 }
 
 let cached: { key: string; value: CloudVoiceConfig } | undefined
+let resolvedConfigPath: string | undefined
 
 function safePath(name: 'userData' | 'appData' | 'exe'): string | undefined {
   try {
@@ -99,10 +119,14 @@ async function readConfig(): Promise<CloudVoiceConfig> {
     try {
       const info = await stat(path)
       const key = `${path}|${info.mtimeMs}`
-      if (cached?.key === key) return cached.value
+      if (cached?.key === key) {
+        resolvedConfigPath = path
+        return cached.value
+      }
       const parsed = JSON.parse(await readFile(path, 'utf8')) as CloudVoiceConfig
       const value = typeof parsed === 'object' && parsed !== null ? parsed : {}
       cached = { key, value }
+      resolvedConfigPath = path
       return value
     } catch {
       continue
@@ -112,15 +136,46 @@ async function readConfig(): Promise<CloudVoiceConfig> {
   return {}
 }
 
+/** Best-effort diagnostic trail; never throws and never blocks the voice pipeline. */
+async function logFailure(label: string, detail: Record<string, unknown>): Promise<void> {
+  const directory = resolvedConfigPath ? dirname(resolvedConfigPath) : safePath('userData')
+  if (!directory) return
+  const line = `${new Date().toISOString()} ${label} ${JSON.stringify(detail).slice(0, 2000)}\n`
+  try {
+    await appendFile(join(directory, CLOUD_LOG_FILE), line, { mode: 0o600 })
+  } catch {
+    // diagnostics only
+  }
+}
+
 function trimmed(value: string | undefined): string | undefined {
   const result = value?.trim()
   return result ? result : undefined
+}
+
+function protocolFor(root: CloudVoiceConfig, section: { protocol?: string } | undefined): CloudProtocol {
+  const value = (trimmed(section?.protocol) ?? trimmed(root.protocol) ?? 'openai').toLowerCase()
+  return value === 'dashscope' ? 'dashscope' : 'openai'
 }
 
 /** Accepts either an API base (`https://host/v1`) or the already complete endpoint URL. */
 function endpointUrl(baseUrl: string, endpoint: string): string {
   const base = baseUrl.trim().replace(/\/+$/, '')
   return base.endsWith(`/${endpoint}`) ? base : `${base}/${endpoint}`
+}
+
+/** Strips OpenAI-compatible suffixes so Bailian service paths can be appended. */
+function dashscopeUrl(baseUrl: string, path: string): string {
+  let base = baseUrl.trim().replace(/\/+$/, '')
+  const suffixes = ['/compatible-mode/v1', '/api/v1', '/v1']
+  const lower = base.toLowerCase()
+  for (const suffix of suffixes) {
+    if (lower.endsWith(suffix)) {
+      base = base.slice(0, base.length - suffix.length)
+      break
+    }
+  }
+  return `${base.replace(/\/+$/, '')}/${path}`
 }
 
 function authHeaders(apiKey: string | undefined): Record<string, string> {
@@ -178,6 +233,12 @@ function audioFileName(mediaType: string | undefined): string {
   return 'recording.webm'
 }
 
+/** `audio/webm;codecs=opus` -> `audio/webm`, which is what data URIs and multipart both want. */
+function baseMediaType(mediaType: string | undefined): string {
+  const value = (mediaType ?? '').split(';')[0]?.trim().toLowerCase()
+  return value && value.includes('/') ? value : 'audio/webm'
+}
+
 async function request(url: string, init: RequestInit, signal: AbortSignal | undefined, label: string): Promise<Response> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   const lifetime = signal ? AbortSignal.any([signal, timeout]) : timeout
@@ -186,12 +247,14 @@ async function request(url: string, init: RequestInit, signal: AbortSignal | und
     response = await fetch(url, { ...init, signal: lifetime })
   } catch (error) {
     signal?.throwIfAborted()
-    if (timeout.aborted) throw new VoiceRuntimeError('timeout')
-    throw error
+    const reason = timeout.aborted ? 'timeout' : 'operation_failed'
+    await logFailure(label, { url, phase: 'fetch', message: error instanceof Error ? error.message : String(error) })
+    throw new VoiceRuntimeError(reason)
   }
   if (!response.ok) {
     // Drain the body so the underlying socket can be reused, then surface a stable reason.
-    await response.text().catch(() => '')
+    const detail = await response.text().catch(() => '')
+    await logFailure(label, { url, phase: 'http', status: response.status, body: detail })
     const rejected = response.status === 400 || response.status === 401 || response.status === 403
     throw new VoiceRuntimeError(rejected ? 'invalid_request' : label === 'transcription' ? 'no_speech' : 'operation_failed')
   }
@@ -205,13 +268,87 @@ function facts(modelId: string): LocalVoiceModelFacts {
 export async function getCloudSpeechStatus(signal?: AbortSignal): Promise<LocalVoiceStatus> {
   checkAbort(signal)
   const config = await readConfig()
-  return isSpeechReady(config.tts) ? { status: 'ready' } : { status: 'not_installed', reason: 'model_required' }
+  const ready = isSpeechReady(config.tts) && Boolean(trimmed(config.tts?.voice) ?? config.tts?.voices?.length)
+  return ready ? { status: 'ready' } : { status: 'not_installed', reason: 'model_required' }
 }
 
 export async function getCloudTranscriptionStatus(signal?: AbortSignal): Promise<LocalVoiceStatus> {
   checkAbort(signal)
   const config = await readConfig()
   return isTranscriptionReady(config.asr) ? { status: 'ready' } : { status: 'not_installed', reason: 'model_required' }
+}
+
+async function openAiSpeech(
+  input: { text: string; outputFormat?: string; abortSignal?: AbortSignal },
+  config: SpeechEndpointConfig,
+  voice: string
+): Promise<Uint8Array> {
+  const responseFormat = trimmed(input.outputFormat) ?? trimmed(config.responseFormat) ?? 'wav'
+  const response = await request(
+    endpointUrl(trimmed(config.baseUrl)!, SPEECH_ENDPOINT),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(config.apiKey) },
+      body: JSON.stringify({
+        model: trimmed(config.model),
+        input: input.text,
+        voice,
+        response_format: responseFormat,
+        speed: clampSpeed(config.speed)
+      })
+    },
+    input.abortSignal,
+    'speech'
+  )
+  const contentType = response.headers.get('content-type') ?? ''
+  if (contentType.includes('application/json')) {
+    await logFailure('speech', { phase: 'content-type', contentType })
+    throw new VoiceRuntimeError('operation_failed')
+  }
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+async function dashscopeSpeech(
+  input: { text: string; outputFormat?: string; abortSignal?: AbortSignal; speed?: number },
+  config: SpeechEndpointConfig,
+  voice: string
+): Promise<Uint8Array> {
+  const format = trimmed(input.outputFormat) ?? trimmed(config.format) ?? trimmed(config.responseFormat) ?? 'wav'
+  const payload = {
+    model: trimmed(config.model),
+    input: {
+      text: input.text,
+      voice,
+      format,
+      sample_rate: config.sampleRate ?? 24_000
+    },
+    parameters: {
+      rate: clampSpeed(input.speed ?? config.speed)
+    }
+  }
+  const response = await request(
+    dashscopeUrl(trimmed(config.baseUrl)!, DASHSCOPE_TTS_PATH),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(config.apiKey) },
+      body: JSON.stringify(payload)
+    },
+    input.abortSignal,
+    'speech'
+  )
+  const body = (await response.json().catch(() => undefined)) as
+    | { output?: { audio?: { url?: string; data?: string } } }
+    | undefined
+  const audio = body?.output?.audio
+  const inline = trimmed(audio?.data)
+  if (inline) return new Uint8Array(Buffer.from(inline, 'base64'))
+  const url = trimmed(audio?.url)
+  if (!url) {
+    await logFailure('speech', { phase: 'parse', body: JSON.stringify(body).slice(0, 800) })
+    throw new VoiceRuntimeError('operation_failed')
+  }
+  const download = await request(url, { method: 'GET' }, input.abortSignal, 'speech')
+  return new Uint8Array(await download.arrayBuffer())
 }
 
 export function createCloudSpeechModel(options: SpeechOptions): SpeechModelV3 {
@@ -224,34 +361,63 @@ export function createCloudSpeechModel(options: SpeechOptions): SpeechModelV3 {
       const config = await readConfig()
       const tts = config.tts
       if (!isSpeechReady(tts) || !tts) throw new VoiceRuntimeError('model_required')
-      const voice = trimmed(options.voice) ?? trimmed(tts.voice)
+      const voice = trimmed(options.voice) ?? trimmed(tts.voice) ?? trimmed(tts.voices?.[0]?.id)
       if (!voice) throw new VoiceRuntimeError('voice_unavailable')
-      const responseFormat = trimmed(input.outputFormat) ?? trimmed(tts.responseFormat) ?? 'wav'
-      const body = {
-        model: trimmed(tts.model)!,
-        input: input.text,
-        voice,
-        response_format: responseFormat,
-        speed: clampSpeed(options.speed ?? tts.speed)
-      }
-      const response = await request(
-        endpointUrl(trimmed(tts.baseUrl)!, SPEECH_ENDPOINT),
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...authHeaders(tts.apiKey) },
-          body: JSON.stringify(body)
-        },
-        input.abortSignal,
-        'speech'
-      )
-      const contentType = response.headers.get('content-type') ?? ''
-      if (contentType.includes('application/json')) throw new VoiceRuntimeError('operation_failed')
-      const audio = new Uint8Array(await response.arrayBuffer())
+      const audio =
+        protocolFor(config, tts) === 'dashscope'
+          ? await dashscopeSpeech(
+              { text: input.text, outputFormat: input.outputFormat, abortSignal: input.abortSignal, speed: options.speed },
+              tts,
+              voice
+            )
+          : await openAiSpeech({ text: input.text, outputFormat: input.outputFormat, abortSignal: input.abortSignal }, tts, voice)
       checkAbort(input.abortSignal)
       if (!audio.byteLength) throw new VoiceRuntimeError('invalid_audio')
       return { audio, warnings: [], response: { timestamp: new Date(), modelId: CLOUD_TTS_MODEL_ID } }
     }
   }
+}
+
+async function dashscopeTranscription(
+  input: { audio: Uint8Array; mediaType?: string; abortSignal?: AbortSignal },
+  config: TranscriptionEndpointConfig
+): Promise<string> {
+  const bytes = Uint8Array.from(input.audio)
+  if (bytes.byteLength > DASHSCOPE_MAX_AUDIO_BYTES) throw new VoiceRuntimeError('invalid_audio')
+  const mediaType = baseMediaType(input.mediaType)
+  const dataUri = `data:${mediaType};base64,${Buffer.from(bytes).toString('base64')}`
+  const response = await request(
+    dashscopeUrl(trimmed(config.baseUrl)!, DASHSCOPE_ASR_PATH),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(config.apiKey) },
+      body: JSON.stringify({
+        model: trimmed(config.model),
+        input: { messages: [{ role: 'user', content: [{ audio: dataUri }] }] },
+        parameters: { asr_options: { enable_itn: true } }
+      })
+    },
+    input.abortSignal,
+    'transcription'
+  )
+  const body = (await response.json().catch(() => undefined)) as
+    | { output?: { choices?: { message?: { content?: unknown } }[]; text?: unknown } }
+    | undefined
+  const chunks: string[] = []
+  for (const choice of body?.output?.choices ?? []) {
+    const content = choice?.message?.content
+    if (typeof content === 'string') chunks.push(content)
+    else if (Array.isArray(content))
+      for (const part of content as { text?: unknown }[])
+        if (typeof part?.text === 'string') chunks.push(part.text)
+  }
+  if (!chunks.length && typeof body?.output?.text === 'string') chunks.push(body.output.text)
+  const text = chunks.join('').trim()
+  if (!text) {
+    await logFailure('transcription', { phase: 'parse', body: JSON.stringify(body).slice(0, 800) })
+    throw new VoiceRuntimeError('no_speech')
+  }
+  return text
 }
 
 export function createCloudTranscriptionModel(options: TranscriptionOptions): TranscriptionModelV3 {
@@ -266,28 +432,38 @@ export function createCloudTranscriptionModel(options: TranscriptionOptions): Tr
       if (!isTranscriptionReady(asr) || !asr) throw new VoiceRuntimeError('model_required')
       if (!(input.audio instanceof Uint8Array) || !input.audio.byteLength)
         throw new VoiceRuntimeError('invalid_audio')
-      const mediaType = input.mediaType ?? 'audio/webm'
-      const bytes = Uint8Array.from(input.audio)
-      const form = new FormData()
-      form.append('file', new Blob([bytes.buffer as ArrayBuffer], { type: mediaType }), audioFileName(mediaType))
-      form.append('model', trimmed(asr.model)!)
-      form.append('response_format', 'json')
       const language = languageSubtag(options.language) ?? trimmed(asr.language)
-      if (language) form.append('language', language)
-      const response = await request(
-        endpointUrl(trimmed(asr.baseUrl)!, TRANSCRIPTION_ENDPOINT),
-        { method: 'POST', headers: authHeaders(asr.apiKey), body: form },
-        input.abortSignal,
-        'transcription'
-      )
-      const payload = (await response.json().catch(() => undefined)) as { text?: unknown; language?: unknown } | undefined
+      let text: string
+      if (protocolFor(config, asr) === 'dashscope') {
+        text = await dashscopeTranscription(
+          { audio: input.audio, mediaType: input.mediaType, abortSignal: input.abortSignal },
+          asr
+        )
+      } else {
+        const mediaType = input.mediaType ?? 'audio/webm'
+        const bytes = Uint8Array.from(input.audio)
+        const form = new FormData()
+        form.append('file', new Blob([bytes.buffer as ArrayBuffer], { type: mediaType }), audioFileName(mediaType))
+        form.append('model', trimmed(asr.model)!)
+        form.append('response_format', 'json')
+        if (language) form.append('language', language)
+        const response = await request(
+          endpointUrl(trimmed(asr.baseUrl)!, TRANSCRIPTION_ENDPOINT),
+          { method: 'POST', headers: authHeaders(asr.apiKey), body: form },
+          input.abortSignal,
+          'transcription'
+        )
+        const payload = (await response.json().catch(() => undefined)) as
+          | { text?: unknown; language?: unknown }
+          | undefined
+        text = typeof payload?.text === 'string' ? payload.text.trim() : ''
+      }
       checkAbort(input.abortSignal)
-      const text = typeof payload?.text === 'string' ? payload.text.trim() : ''
       if (!text) throw new VoiceRuntimeError('no_speech')
       return {
         text,
         segments: [],
-        language: language ?? (typeof payload?.language === 'string' ? payload.language : undefined),
+        language,
         durationInSeconds: 0,
         warnings: [],
         response: { timestamp: new Date(), modelId: CLOUD_ASR_MODEL_ID }
