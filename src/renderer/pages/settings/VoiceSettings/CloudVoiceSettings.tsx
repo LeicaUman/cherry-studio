@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@cherrystudio/ui'
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@cherrystudio/ui'
 import {
   SettingDivider,
   SettingGroup,
@@ -22,6 +22,19 @@ interface CloudVoiceSettingsState {
   ttsVoice: string
   asrModel: string
 }
+
+const TTS_MODELS = ['cosyvoice-v3-flash', 'cosyvoice-v2', 'qwen-tts']
+const TTS_VOICES = [
+  'longanyang',
+  'longxiaochun',
+  'longxiaoxia',
+  'longwan',
+  'longcheng',
+  'longhua',
+  'longshu',
+  'longshuomeng'
+]
+const ASR_MODELS = ['qwen3-asr-flash', 'paraformer-v2', 'qwen-audio-asr']
 
 const EMPTY: CloudVoiceSettingsState = {
   protocol: 'dashscope',
@@ -119,32 +132,50 @@ export function CloudVoiceSettings() {
       <SettingDivider />
       <SettingRow className="flex-wrap gap-3">
         <SettingRowTitle>{t('settings.voice.cloud.tts_model')}</SettingRowTitle>
-        <Input
-          className="w-[420px] max-w-full"
-          value={value.ttsModel}
-          placeholder="cosyvoice-v3-flash"
-          onChange={(event) => update({ ttsModel: event.target.value })}
-        />
+        <Select value={value.ttsModel} onValueChange={(ttsModel) => update({ ttsModel })}>
+          <SelectTrigger variant="ghost" size="sm" className={settingsControlClasses.select}>
+            <SelectValue placeholder="cosyvoice-v3-flash" />
+          </SelectTrigger>
+          <SelectContent>
+            {TTS_MODELS.map((model) => (
+              <SelectItem key={model} value={model}>
+                {model}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </SettingRow>
       <SettingDivider />
       <SettingRow className="flex-wrap gap-3">
         <SettingRowTitle>{t('settings.voice.cloud.tts_voice')}</SettingRowTitle>
-        <Input
-          className="w-[420px] max-w-full"
-          value={value.ttsVoice}
-          placeholder="longanyang"
-          onChange={(event) => update({ ttsVoice: event.target.value })}
-        />
+        <Select value={value.ttsVoice} onValueChange={(ttsVoice) => update({ ttsVoice })}>
+          <SelectTrigger variant="ghost" size="sm" className={settingsControlClasses.select}>
+            <SelectValue placeholder="longanyang" />
+          </SelectTrigger>
+          <SelectContent>
+            {TTS_VOICES.map((voice) => (
+              <SelectItem key={voice} value={voice}>
+                {voice}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </SettingRow>
       <SettingDivider />
       <SettingRow className="flex-wrap gap-3">
         <SettingRowTitle>{t('settings.voice.cloud.asr_model')}</SettingRowTitle>
-        <Input
-          className="w-[420px] max-w-full"
-          value={value.asrModel}
-          placeholder="qwen3-asr-flash"
-          onChange={(event) => update({ asrModel: event.target.value })}
-        />
+        <Select value={value.asrModel} onValueChange={(asrModel) => update({ asrModel })}>
+          <SelectTrigger variant="ghost" size="sm" className={settingsControlClasses.select}>
+            <SelectValue placeholder="qwen3-asr-flash" />
+          </SelectTrigger>
+          <SelectContent>
+            {ASR_MODELS.map((model) => (
+              <SelectItem key={model} value={model}>
+                {model}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </SettingRow>
       <SettingDivider />
       <SettingRow className="flex-wrap items-center gap-3">

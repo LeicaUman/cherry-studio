@@ -200,6 +200,22 @@ function voiceLocale(voice: { locale?: string } | undefined): string {
   return voice?.locale ?? CLOUD_ASR_DEFAULT_LOCALE
 }
 
+/** 百炼 CosyVoice / Qwen-TTS 常用音色（写进配置的 voice 字段）。 */
+export const DASHSCOPE_TTS_VOICES: readonly { id: string; name: string; locale: string }[] = [
+  { id: 'longanyang', name: '龙安阳 · 男声', locale: 'zh-CN' },
+  { id: 'longxiaochun', name: '龙小淳 · 女声', locale: 'zh-CN' },
+  { id: 'longxiaoxia', name: '龙小夏 · 女声', locale: 'zh-CN' },
+  { id: 'longwan', name: '龙婉 · 女声', locale: 'zh-CN' },
+  { id: 'longcheng', name: '龙橙 · 男声', locale: 'zh-CN' },
+  { id: 'longhua', name: '龙华 · 男声', locale: 'zh-CN' },
+  { id: 'longshu', name: '龙书 · 男声', locale: 'zh-CN' },
+  { id: 'longshuomeng', name: '龙硕萌 · 男声', locale: 'zh-CN' }
+]
+
+/** 百炼常用合成/识别模型（写进配置的 model 字段）。 */
+export const DASHSCOPE_TTS_MODELS: readonly string[] = ['cosyvoice-v3-flash', 'cosyvoice-v2', 'qwen-tts']
+export const DASHSCOPE_ASR_MODELS: readonly string[] = ['qwen3-asr-flash', 'paraformer-v2', 'qwen-audio-asr']
+
 function configuredVoices(config: SpeechEndpointConfig | undefined): LocalSpeechVoice[] {
   if (!config) return []
   if (config.voices?.length) {
@@ -213,7 +229,16 @@ function configuredVoices(config: SpeechEndpointConfig | undefined): LocalSpeech
       }))
   }
   const id = trimmed(config.voice)
-  return id ? [{ id, name: id, locale: CLOUD_ASR_DEFAULT_LOCALE, languages: CLOUD_ASR_LOCALES }] : []
+  if (!id) return []
+  // 百炼：暴露完整音色列表，让设置页能真正挑音色；首个是当前配置值。
+  if ((trimmed(config.protocol) ?? '').toLowerCase() === 'dashscope') {
+    const presets = DASHSCOPE_TTS_VOICES.filter((voice) => voice.id !== id).map((voice) => ({
+      ...voice,
+      languages: CLOUD_ASR_LOCALES
+    }))
+    return [{ id, name: id, locale: CLOUD_ASR_DEFAULT_LOCALE, languages: CLOUD_ASR_LOCALES }, ...presets]
+  }
+  return [{ id, name: id, locale: CLOUD_ASR_DEFAULT_LOCALE, languages: CLOUD_ASR_LOCALES }]
 }
 
 function languageSubtag(locale: string | undefined): string | undefined {
@@ -348,7 +373,9 @@ async function dashscopeSpeech(
     throw new VoiceRuntimeError('operation_failed')
   }
   const download = await request(url, { method: 'GET' }, input.abortSignal, 'speech')
-  return new Uint8Array(await download.arrayBuffer())
+  const bytes = new Uint8Array(await download.arrayBuffer())
+  if (!bytes.byteLength) await logVoiceFailure('speech', { phase: 'download', url, status: download.status })
+  return bytes
 }
 
 export function createCloudSpeechModel(options: SpeechOptions): SpeechModelV3 {
