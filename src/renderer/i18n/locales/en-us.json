@@ -6916,6 +6916,7 @@
   "settings.voice.model.windows_tts": "Windows System Speech",
   "settings.voice.model.cloud_asr": "Cloud Speech Recognition (OpenAI-compatible)",
   "settings.voice.model.cloud_tts": "Cloud Speech Synthesis (OpenAI-compatible)",
+  "settings.voice.model.edge_tts": "Edge Online Voices (Microsoft Neural)",
   "settings.voice.mouse_hold.description": "Hold the left mouse button in a dictation input for 800 ms to start speaking. Release to insert text. Dragging to select text does not activate dictation.",
   "settings.voice.mouse_hold.label": "Press and hold the mouse to dictate",
   "settings.voice.playback.error.aborted": "Voice playback was canceled.",

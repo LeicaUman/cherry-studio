@@ -13,6 +13,7 @@ import type { InputFor, OutputFor } from '@shared/ipc/types'
 
 import { appleSpeechDefinition, appleTranscriptionDefinition } from './localAdapters/apple'
 import { cloudSpeechDefinition, cloudTranscriptionDefinition } from './localAdapters/cloud'
+import { edgeSpeechDefinition } from './localAdapters/edgeTts'
 import { funAsrTranscriptionDefinition } from './localAdapters/funasr'
 import { kokoroSpeechDefinition } from './localAdapters/kokoroTts'
 import { qwen3AsrTranscriptionDefinition } from './localAdapters/qwen3Asr'
@@ -42,7 +43,8 @@ const speechDefinitions: readonly SpeechModelDefinition[] = [
   windowsSpeechDefinition,
   qwen3SpeechDefinition,
   kokoroSpeechDefinition,
-  cloudSpeechDefinition
+  cloudSpeechDefinition,
+  edgeSpeechDefinition
 ]
 const definitions = [...transcriptionDefinitions, ...speechDefinitions]
 

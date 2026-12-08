@@ -47,6 +47,7 @@ import {
   APPLE_TTS_MODEL_ID,
   CLOUD_ASR_MODEL_ID,
   CLOUD_TTS_MODEL_ID,
+  EDGE_TTS_MODEL_ID,
   FUNASR_MODEL_ID,
   QWEN3_ASR_MODEL_ID,
   DOWNLOADABLE_TRANSCRIPTION_BUNDLES,
@@ -122,7 +123,8 @@ const MODEL_LABEL_KEYS: Record<LocalVoiceModelId, string> = {
   [WINDOWS_ASR_MODEL_ID]: 'settings.voice.model.windows_asr',
   [WINDOWS_TTS_MODEL_ID]: 'settings.voice.model.windows_tts',
   [CLOUD_ASR_MODEL_ID]: 'settings.voice.model.cloud_asr',
-  [CLOUD_TTS_MODEL_ID]: 'settings.voice.model.cloud_tts'
+  [CLOUD_TTS_MODEL_ID]: 'settings.voice.model.cloud_tts',
+  [EDGE_TTS_MODEL_ID]: 'settings.voice.model.edge_tts'
 }
 
 function statusKey(status: StatusState): string {

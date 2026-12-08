@@ -35,6 +35,8 @@ export const DOWNLOADABLE_TRANSCRIPTION_BUNDLES = {
 /** OpenAI-compatible cloud endpoints, configured outside the app (see cloud-voice.json). */
 export const CLOUD_TTS_MODEL_ID = 'cloud-voice::openai-tts' as const
 export const CLOUD_ASR_MODEL_ID = 'cloud-voice::openai-asr' as const
+/** Microsoft Edge "Read Aloud" neural voices; online, no key needed. */
+export const EDGE_TTS_MODEL_ID = 'cloud-voice::edge-tts' as const
 export const SHERPA_VOICE_SUPPORTED_PLATFORM_KEYS = [
   'darwin-arm64',
   'darwin-x64',
@@ -68,7 +70,8 @@ export const LOCAL_VOICE_MODEL_IDS = [
   QWEN3_TTS_MODEL_ID,
   KOKORO_TTS_MODEL_ID,
   CLOUD_TTS_MODEL_ID,
-  CLOUD_ASR_MODEL_ID
+  CLOUD_ASR_MODEL_ID,
+  EDGE_TTS_MODEL_ID
 ] as const
 export type LocalVoiceModelId = (typeof LOCAL_VOICE_MODEL_IDS)[number]
 export type LocalSpeechModelId =
@@ -77,6 +80,7 @@ export type LocalSpeechModelId =
   | typeof QWEN3_TTS_MODEL_ID
   | typeof KOKORO_TTS_MODEL_ID
   | typeof CLOUD_TTS_MODEL_ID
+  | typeof EDGE_TTS_MODEL_ID
 export type LocalTranscriptionModelId =
   | typeof APPLE_ASR_MODEL_ID
   | typeof WINDOWS_ASR_MODEL_ID
@@ -171,6 +175,15 @@ export const LOCAL_VOICE_MODELS: readonly LocalVoiceModelFacts[] = Object.freeze
     id: CLOUD_TTS_MODEL_ID,
     providerId: 'local-voice',
     name: '云端语音合成 (OpenAI 兼容)',
+    capabilities: Object.freeze([MODEL_CAPABILITY.AUDIO_GENERATION]),
+    inputModalities: Object.freeze([MODALITY.TEXT]),
+    outputModalities: Object.freeze([MODALITY.AUDIO]),
+    supportsStreaming: false
+  }),
+  Object.freeze({
+    id: EDGE_TTS_MODEL_ID,
+    providerId: 'local-voice',
+    name: 'Edge 在线语音（微软神经音色）',
     capabilities: Object.freeze([MODEL_CAPABILITY.AUDIO_GENERATION]),
     inputModalities: Object.freeze([MODALITY.TEXT]),
     outputModalities: Object.freeze([MODALITY.AUDIO]),

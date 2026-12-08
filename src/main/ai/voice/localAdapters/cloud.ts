@@ -137,7 +137,7 @@ async function readConfig(): Promise<CloudVoiceConfig> {
 }
 
 /** Best-effort diagnostic trail; never throws and never blocks the voice pipeline. */
-async function logFailure(label: string, detail: Record<string, unknown>): Promise<void> {
+export async function logVoiceFailure(label: string, detail: Record<string, unknown>): Promise<void> {
   const directory = resolvedConfigPath ? dirname(resolvedConfigPath) : safePath('userData')
   if (!directory) return
   const line = `${new Date().toISOString()} ${label} ${JSON.stringify(detail).slice(0, 2000)}\n`
@@ -248,13 +248,13 @@ async function request(url: string, init: RequestInit, signal: AbortSignal | und
   } catch (error) {
     signal?.throwIfAborted()
     const reason = timeout.aborted ? 'timeout' : 'operation_failed'
-    await logFailure(label, { url, phase: 'fetch', message: error instanceof Error ? error.message : String(error) })
+    await logVoiceFailure(label, { url, phase: 'fetch', message: error instanceof Error ? error.message : String(error) })
     throw new VoiceRuntimeError(reason)
   }
   if (!response.ok) {
     // Drain the body so the underlying socket can be reused, then surface a stable reason.
     const detail = await response.text().catch(() => '')
-    await logFailure(label, { url, phase: 'http', status: response.status, body: detail })
+    await logVoiceFailure(label, { url, phase: 'http', status: response.status, body: detail })
     const rejected = response.status === 400 || response.status === 401 || response.status === 403
     throw new VoiceRuntimeError(rejected ? 'invalid_request' : label === 'transcription' ? 'no_speech' : 'operation_failed')
   }
@@ -302,7 +302,7 @@ async function openAiSpeech(
   )
   const contentType = response.headers.get('content-type') ?? ''
   if (contentType.includes('application/json')) {
-    await logFailure('speech', { phase: 'content-type', contentType })
+    await logVoiceFailure('speech', { phase: 'content-type', contentType })
     throw new VoiceRuntimeError('operation_failed')
   }
   return new Uint8Array(await response.arrayBuffer())
@@ -344,7 +344,7 @@ async function dashscopeSpeech(
   if (inline) return new Uint8Array(Buffer.from(inline, 'base64'))
   const url = trimmed(audio?.url)
   if (!url) {
-    await logFailure('speech', { phase: 'parse', body: JSON.stringify(body).slice(0, 800) })
+    await logVoiceFailure('speech', { phase: 'parse', body: JSON.stringify(body).slice(0, 800) })
     throw new VoiceRuntimeError('operation_failed')
   }
   const download = await request(url, { method: 'GET' }, input.abortSignal, 'speech')
@@ -414,7 +414,7 @@ async function dashscopeTranscription(
   if (!chunks.length && typeof body?.output?.text === 'string') chunks.push(body.output.text)
   const text = chunks.join('').trim()
   if (!text) {
-    await logFailure('transcription', { phase: 'parse', body: JSON.stringify(body).slice(0, 800) })
+    await logVoiceFailure('transcription', { phase: 'parse', body: JSON.stringify(body).slice(0, 800) })
     throw new VoiceRuntimeError('no_speech')
   }
   return text

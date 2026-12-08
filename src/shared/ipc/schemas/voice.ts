@@ -9,6 +9,7 @@ import {
   QWEN3_ASR_MODEL_ID,
   CLOUD_ASR_MODEL_ID,
   CLOUD_TTS_MODEL_ID,
+  EDGE_TTS_MODEL_ID,
   LOCAL_VOICE_MODEL_IDS,
   type LocalVoiceModelDescriptor,
   VoiceModelSupport,
@@ -74,7 +75,14 @@ const asrModelId = z.enum([
 const speechInput = sessionAdmission
   .extend({
     modelId: z
-      .enum([APPLE_TTS_MODEL_ID, WINDOWS_TTS_MODEL_ID, QWEN3_TTS_MODEL_ID, KOKORO_TTS_MODEL_ID, CLOUD_TTS_MODEL_ID])
+      .enum([
+        APPLE_TTS_MODEL_ID,
+        WINDOWS_TTS_MODEL_ID,
+        QWEN3_TTS_MODEL_ID,
+        KOKORO_TTS_MODEL_ID,
+        CLOUD_TTS_MODEL_ID,
+        EDGE_TTS_MODEL_ID
+      ])
       .optional(),
     text: z.string().trim().min(1).max(10_000),
     preferStream: z.boolean().optional(),
@@ -183,7 +191,8 @@ const speechModelId = z.enum([
   WINDOWS_TTS_MODEL_ID,
   QWEN3_TTS_MODEL_ID,
   KOKORO_TTS_MODEL_ID,
-  CLOUD_TTS_MODEL_ID
+  CLOUD_TTS_MODEL_ID,
+  EDGE_TTS_MODEL_ID
 ])
 
 export const voiceRequestSchemas = {
