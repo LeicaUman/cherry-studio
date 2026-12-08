@@ -12,7 +12,6 @@ import {
 import type { InputFor, OutputFor } from '@shared/ipc/types'
 
 import { appleSpeechDefinition, appleTranscriptionDefinition } from './localAdapters/apple'
-import { cloudSpeechDefinition, cloudTranscriptionDefinition } from './localAdapters/cloud'
 import { edgeSpeechDefinition } from './localAdapters/edgeTts'
 import { funAsrTranscriptionDefinition } from './localAdapters/funasr'
 import { kokoroSpeechDefinition } from './localAdapters/kokoroTts'
@@ -35,15 +34,14 @@ const transcriptionDefinitions: readonly TranscriptionModelDefinition[] = [
   appleTranscriptionDefinition,
   windowsTranscriptionDefinition,
   funAsrTranscriptionDefinition,
-  qwen3AsrTranscriptionDefinition,
-  cloudTranscriptionDefinition
+  qwen3AsrTranscriptionDefinition
 ]
+// 云端（百炼/OpenAI 兼容）适配器暂不启用，代码保留在 localAdapters/cloud.ts，需要时把两个定义加回数组即可。
 const speechDefinitions: readonly SpeechModelDefinition[] = [
   appleSpeechDefinition,
   windowsSpeechDefinition,
   qwen3SpeechDefinition,
   kokoroSpeechDefinition,
-  cloudSpeechDefinition,
   edgeSpeechDefinition
 ]
 const definitions = [...transcriptionDefinitions, ...speechDefinitions]
