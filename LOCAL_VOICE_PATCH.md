@@ -89,9 +89,12 @@ gh run download <runId> --repo LeicaUman/cherry-studio `
 
 ---
 
-## 4. 云端配置（`cloud-voice.json`）
+## 4. 云端配置
 
-查找顺序（第一个存在的生效）：
+**首选：设置 › 语音 › 底部「云端语音（API）」表单**（协议 / 接口地址 / API Key / TTS 模型 / 音色 / ASR 模型 + 保存 + 测试连通性）。
+表单通过 IPC `ai.voice.cloud.get|set|test` 写入 `cloud-voice.json`（权限 600），**不需要手改 JSON**。
+
+手改文件仍然可用（排障/批量导入时方便），查找顺序（第一个存在的生效）：
 1. 环境变量 `CHERRY_CLOUD_VOICE_CONFIG`
 2. `<userData>\cloud-voice.json`
 3. `<userData>\Data\cloud-voice.json`
