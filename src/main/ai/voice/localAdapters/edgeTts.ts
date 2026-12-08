@@ -19,6 +19,7 @@ import type { SpeechModelDefinition } from '../voiceModelTypes'
 import type { VoiceEnvironment } from '../voicePlatform'
 import { checkAbort, VoiceRuntimeError } from '../VoiceRuntimeError'
 import { logVoiceFailure } from './cloud'
+import { decodeWebm } from './decodeWebm'
 import { completeSpeechOperation } from './sdkOperations'
 
 /**
@@ -32,8 +33,8 @@ import { completeSpeechOperation } from './sdkOperations'
 const TRUSTED_CLIENT_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4'
 const SEC_MS_GEC_VERSION = '2-143.0.3650.75'
 const ENDPOINT = 'wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1'
-/** RIFF/PCM so the synthesized bytes are real WAV and need no transcoding. */
-const OUTPUT_FORMAT = 'riff-24khz-16bit-mono-pcm'
+/** Edge speaks WebM/Opus for this format; the bundled decoder turns it into canonical WAV. */
+const OUTPUT_FORMAT = 'webm-24khz-16bit-mono-opus'
 const SYNTHESIS_TIMEOUT_MS = 60_000
 const CHROMIUM_VERSION = '143.0.3650.75'
 const USER_AGENT = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROMIUM_VERSION} Safari/537.36 Edg/${CHROMIUM_VERSION}`
@@ -112,15 +113,15 @@ function rounds(state: bigint[], words: bigint[], firstRound = 0): bigint[] {
   for (let i = firstRound; i < 64; i++) {
     const t1 = h + (rotr(e, 6n) ^ rotr(e, 11n) ^ rotr(e, 25n)) + (g ^ (e & (f ^ g))) + constants[i] + words[i]
     const t2 = (rotr(a, 2n) ^ rotr(a, 13n) ^ rotr(a, 22n)) + ((a & b) | (c & (a | b)))
-    const next = [a, b, c, d, e, f, g, h]
+    const previous = [a, b, c, d, e, f, g, h]
     a = (t1 + t2) & M
-    b = next[0]
-    c = next[1]
-    d = next[2]
-    e = (d + t1) & M
-    f = next[4]
-    g = next[5]
-    h = next[6]
+    b = previous[0]
+    c = previous[1]
+    d = previous[2]
+    e = (previous[3] + t1) & M
+    f = previous[4]
+    g = previous[5]
+    h = previous[6]
   }
   return [a, b, c, d, e, f, g, h]
 }
@@ -368,9 +369,11 @@ export function createEdgeSpeechModel(options: SpeechOptions): SpeechModelV3 {
     async doGenerate(input) {
       checkAbort(input.abortSignal)
       const voice = EDGE_TTS_VOICES.find((candidate) => candidate.id === options.voice) ?? EDGE_TTS_VOICES[0]
-      const audio = await synthesize(input.text, voice.id, options.speed, input.abortSignal)
+      const webm = await synthesize(input.text, voice.id, options.speed, input.abortSignal)
       checkAbort(input.abortSignal)
-      return { audio, warnings: [], response: { timestamp: new Date(), modelId: EDGE_TTS_MODEL_ID } }
+      const decoded = await decodeWebm({ audio: webm, mimeType: 'audio/webm;codecs=opus' }, input.abortSignal)
+      checkAbort(input.abortSignal)
+      return { audio: decoded.wav, warnings: [], response: { timestamp: new Date(), modelId: EDGE_TTS_MODEL_ID } }
     }
   }
 }
