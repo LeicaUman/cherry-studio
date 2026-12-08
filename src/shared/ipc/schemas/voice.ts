@@ -195,7 +195,20 @@ const speechModelId = z.enum([
   EDGE_TTS_MODEL_ID
 ])
 
+const cloudVoiceSettings = z.strictObject({
+  protocol: z.enum(['openai', 'dashscope']),
+  baseUrl: z.string().max(512),
+  apiKey: z.string().max(512),
+  ttsModel: z.string().max(200),
+  ttsVoice: z.string().max(200),
+  asrModel: z.string().max(200)
+})
+const cloudVoiceTestResult = z.strictObject({ ok: z.boolean(), message: z.string().max(200).optional() })
+
 export const voiceRequestSchemas = {
+  'ai.voice.cloud.get': defineRoute({ input: z.void(), output: cloudVoiceSettings }),
+  'ai.voice.cloud.set': defineRoute({ input: cloudVoiceSettings, output: z.void() }),
+  'ai.voice.cloud.test': defineRoute({ input: z.void(), output: cloudVoiceTestResult }),
   'ai.voice.resources.open_settings': defineRoute({ input: z.void(), output: z.void() }),
   'ai.voice.transcription.resolve': defineRoute({
     input: z.strictObject({ modelId: asrModelId.optional(), language: transcriptionLanguage.optional() }),

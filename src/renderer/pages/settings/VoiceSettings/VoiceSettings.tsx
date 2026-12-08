@@ -42,6 +42,7 @@ import {
   voiceService
 } from '@renderer/services/voice'
 import { isVoiceRecognitionOff, VOICE_RECOGNITION_OFF } from '@renderer/utils/voiceRecognitionPreference'
+import { CloudVoiceSettings } from './CloudVoiceSettings'
 import {
   APPLE_ASR_MODEL_ID,
   APPLE_TTS_MODEL_ID,
@@ -1304,6 +1305,8 @@ function VoiceSettings() {
           />
         </SettingRow>
       </SettingGroup>
+
+      <CloudVoiceSettings />
 
       {actionFailed ? (
         <p role="alert" className="mt-4 text-sm text-destructive">

@@ -1,4 +1,4 @@
-import { appendFile, readFile, stat } from 'node:fs/promises'
+import { appendFile, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 import type { SpeechModelV3, TranscriptionModelV3 } from '@ai-sdk/provider'
@@ -469,6 +469,69 @@ export function createCloudTranscriptionModel(options: TranscriptionOptions): Tr
         response: { timestamp: new Date(), modelId: CLOUD_ASR_MODEL_ID }
       }
     }
+  }
+}
+
+export interface CloudVoiceSettings {
+  protocol: CloudProtocol
+  baseUrl: string
+  apiKey: string
+  ttsModel: string
+  ttsVoice: string
+  asrModel: string
+}
+
+/** Flat view of cloud-voice.json for the settings form. */
+export async function getCloudVoiceSettings(): Promise<CloudVoiceSettings> {
+  const config = await readConfig()
+  const tts = config.tts
+  const asr = config.asr
+  const protocol = protocolFor(config, tts ?? asr)
+  return {
+    protocol,
+    baseUrl: trimmed(tts?.baseUrl) ?? trimmed(asr?.baseUrl) ?? '',
+    apiKey: trimmed(tts?.apiKey) ?? trimmed(asr?.apiKey) ?? '',
+    ttsModel: trimmed(tts?.model) ?? '',
+    ttsVoice: trimmed(tts?.voice) ?? '',
+    asrModel: trimmed(asr?.model) ?? ''
+  }
+}
+
+/** Writes both sections so the settings form stays the single source of truth. */
+export async function saveCloudVoiceSettings(settings: CloudVoiceSettings): Promise<void> {
+  const baseUrl = trimmed(settings.baseUrl) ?? ''
+  const apiKey = trimmed(settings.apiKey) ?? ''
+  const value: CloudVoiceConfig = {
+    protocol: settings.protocol,
+    tts: {
+      baseUrl,
+      apiKey,
+      model: trimmed(settings.ttsModel) ?? '',
+      voice: trimmed(settings.ttsVoice) ?? '',
+      format: 'wav',
+      sampleRate: 24_000
+    },
+    asr: { baseUrl, apiKey, model: trimmed(settings.asrModel) ?? '' }
+  }
+  await writeFile(candidatePaths()[0], `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 })
+  cached = undefined
+}
+
+/** Synthesizes a short phrase so the settings form can prove the credentials work. */
+export async function testCloudSpeech(): Promise<{ ok: boolean; message?: string }> {
+  const config = await readConfig()
+  const tts = config.tts
+  if (!tts || !isSpeechReady(tts)) return { ok: false, message: 'missing_base_url_or_model' }
+  const voice = trimmed(tts.voice)
+  if (!voice) return { ok: false, message: 'missing_voice' }
+  try {
+    const audio =
+      protocolFor(config, tts) === 'dashscope'
+        ? await dashscopeSpeech({ text: '语音测试', speed: 1 }, tts, voice)
+        : await openAiSpeech({ text: '语音测试' }, tts, voice)
+    return audio.byteLength > 0 ? { ok: true } : { ok: false, message: 'empty_audio' }
+  } catch (error) {
+    return { ok: false, message: error instanceof VoiceRuntimeError ? error.reason : 'operation_failed' }
   }
 }
 

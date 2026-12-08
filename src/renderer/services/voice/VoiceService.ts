@@ -441,6 +441,18 @@ export class VoiceService {
     return this.invoke(() => this.ipc.request('ai.voice.microphone.status'))
   }
 
+  getCloudVoiceSettings(): Promise<OutputFor<'ai.voice.cloud.get'>> {
+    return this.invoke(() => this.ipc.request('ai.voice.cloud.get'))
+  }
+
+  saveCloudVoiceSettings(input: InputFor<'ai.voice.cloud.set'>): Promise<OutputFor<'ai.voice.cloud.set'>> {
+    return this.invoke(() => this.ipc.request('ai.voice.cloud.set', input))
+  }
+
+  testCloudVoice(): Promise<OutputFor<'ai.voice.cloud.test'>> {
+    return this.invoke(() => this.ipc.request('ai.voice.cloud.test'))
+  }
+
   openSystemVoiceSettings(): Promise<void> {
     return this.invoke(() => this.ipc.request('ai.voice.resources.open_settings'))
   }
