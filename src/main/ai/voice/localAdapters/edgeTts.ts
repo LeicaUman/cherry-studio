@@ -384,7 +384,7 @@ export const edgeSpeechDefinition: SpeechModelDefinition = {
   speechOperations: [completeSpeechOperation(createEdgeSpeechModel)],
   voices: async (signal) => {
     checkAbort(signal)
-    return EDGE_TTS_VOICES
+    return [...EDGE_TTS_VOICES]
   },
   getDefaultVoice: async (language, signal) => {
     checkAbort(signal)
