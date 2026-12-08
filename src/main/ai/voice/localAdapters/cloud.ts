@@ -216,7 +216,7 @@ export const DASHSCOPE_TTS_VOICES: readonly { id: string; name: string; locale: 
 export const DASHSCOPE_TTS_MODELS: readonly string[] = ['cosyvoice-v3-flash', 'cosyvoice-v2', 'qwen-tts']
 export const DASHSCOPE_ASR_MODELS: readonly string[] = ['qwen3-asr-flash', 'paraformer-v2', 'qwen-audio-asr']
 
-function configuredVoices(config: SpeechEndpointConfig | undefined): LocalSpeechVoice[] {
+function configuredVoices(root: CloudVoiceConfig, config: SpeechEndpointConfig | undefined): LocalSpeechVoice[] {
   if (!config) return []
   if (config.voices?.length) {
     return config.voices
@@ -231,7 +231,7 @@ function configuredVoices(config: SpeechEndpointConfig | undefined): LocalSpeech
   const id = trimmed(config.voice)
   if (!id) return []
   // 百炼：暴露完整音色列表，让设置页能真正挑音色；首个是当前配置值。
-  if ((trimmed(config.protocol) ?? '').toLowerCase() === 'dashscope') {
+  if (protocolFor(root, config) === 'dashscope') {
     const presets = DASHSCOPE_TTS_VOICES.filter((voice) => voice.id !== id).map((voice) => ({
       ...voice,
       languages: CLOUD_ASR_LOCALES
@@ -542,6 +542,7 @@ export async function saveCloudVoiceSettings(settings: CloudVoiceSettings): Prom
   }
   await writeFile(candidatePaths()[0], `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 })
   cached = undefined
+  await logVoiceFailure('cloud-config', { phase: 'saved', path: candidatePaths()[0], apiKeyLength: apiKey.length })
 }
 
 /** Synthesizes a short phrase so the settings form can prove the credentials work. */
@@ -571,11 +572,13 @@ export const cloudSpeechDefinition: SpeechModelDefinition = {
   speechOperations: [completeSpeechOperation(createCloudSpeechModel)],
   voices: async (signal) => {
     checkAbort(signal)
-    return configuredVoices((await readConfig()).tts)
+    const config = await readConfig()
+    return configuredVoices(config, config.tts)
   },
   getDefaultVoice: async (language, signal) => {
     checkAbort(signal)
-    const voices = configuredVoices((await readConfig()).tts)
+    const config = await readConfig()
+    const voices = configuredVoices(config, config.tts)
     if (!voices.length) return null
     if (!language) return voices[0]
     return voices.find((voice) => voice.locale.toLowerCase() === language.toLowerCase()) ?? voices[0]
