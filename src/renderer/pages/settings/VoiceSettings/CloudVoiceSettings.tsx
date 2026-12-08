@@ -24,16 +24,7 @@ interface CloudVoiceSettingsState {
 }
 
 const TTS_MODELS = ['cosyvoice-v3-flash', 'cosyvoice-v2', 'qwen-tts']
-const TTS_VOICES = [
-  'longanyang',
-  'longxiaochun',
-  'longxiaoxia',
-  'longwan',
-  'longcheng',
-  'longhua',
-  'longshu',
-  'longshuomeng'
-]
+const TTS_VOICES = ['longanyang']
 const ASR_MODELS = ['qwen3-asr-flash', 'paraformer-v2', 'qwen-audio-asr']
 
 const EMPTY: CloudVoiceSettingsState = {

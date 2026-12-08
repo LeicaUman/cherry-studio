@@ -200,16 +200,9 @@ function voiceLocale(voice: { locale?: string } | undefined): string {
   return voice?.locale ?? CLOUD_ASR_DEFAULT_LOCALE
 }
 
-/** 百炼 CosyVoice / Qwen-TTS 常用音色（写进配置的 voice 字段）。 */
+/** 实测 cosyvoice-v3-flash 仅 longanyang 返回 200，其余系统音色均 418 Invalid voice（2026-12-09 用真实 key 逐个验证）。 */
 export const DASHSCOPE_TTS_VOICES: readonly { id: string; name: string; locale: string }[] = [
-  { id: 'longanyang', name: '龙安阳 · 男声', locale: 'zh-CN' },
-  { id: 'longxiaochun', name: '龙小淳 · 女声', locale: 'zh-CN' },
-  { id: 'longxiaoxia', name: '龙小夏 · 女声', locale: 'zh-CN' },
-  { id: 'longwan', name: '龙婉 · 女声', locale: 'zh-CN' },
-  { id: 'longcheng', name: '龙橙 · 男声', locale: 'zh-CN' },
-  { id: 'longhua', name: '龙华 · 男声', locale: 'zh-CN' },
-  { id: 'longshu', name: '龙书 · 男声', locale: 'zh-CN' },
-  { id: 'longshuomeng', name: '龙硕萌 · 男声', locale: 'zh-CN' }
+  { id: 'longanyang', name: '龙安阳 · 男声', locale: 'zh-CN' }
 ]
 
 /** 百炼常用合成/识别模型（写进配置的 model 字段）。 */
