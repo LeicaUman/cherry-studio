@@ -45,7 +45,7 @@ import { completeSpeechOperation, completeTranscriptionOperation } from './sdkOp
 export const CLOUD_CONFIG_FILE = 'cloud-voice.json'
 const CLOUD_LOG_FILE = 'cloud-voice-error.log'
 
-const REQUEST_TIMEOUT_MS = 60_000
+const REQUEST_TIMEOUT_MS = 180_000
 const SPEECH_ENDPOINT = 'audio/speech'
 const TRANSCRIPTION_ENDPOINT = 'audio/transcriptions'
 const DASHSCOPE_TTS_PATH = 'api/v1/services/audio/tts/SpeechSynthesizer'
