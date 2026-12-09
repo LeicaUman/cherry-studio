@@ -394,6 +394,7 @@ export function createCloudSpeechModel(options: SpeechOptions): SpeechModelV3 {
             )
           : await openAiSpeech({ text: input.text, outputFormat: input.outputFormat, abortSignal: input.abortSignal }, tts, voice)
       checkAbort(input.abortSignal)
+      await logVoiceFailure('speech', { phase: 'audio', bytes: audio.byteLength, voice, protocol: protocolFor(config, tts) })
       if (!audio.byteLength) throw new VoiceRuntimeError('invalid_audio')
       return { audio, warnings: [], response: { timestamp: new Date(), modelId: CLOUD_TTS_MODEL_ID } }
     }
