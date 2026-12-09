@@ -45,7 +45,11 @@ import { completeSpeechOperation, completeTranscriptionOperation } from './sdkOp
 export const CLOUD_CONFIG_FILE = 'cloud-voice.json'
 const CLOUD_LOG_FILE = 'cloud-voice-error.log'
 
-const REQUEST_TIMEOUT_MS = 180_000
+// Measured against the Bailian SpeechSynthesizer endpoint with a 24 kHz WAV request:
+// 475 chars took 53.6 s, 1000 chars took 101.2 s, i.e. about 0.1 s per character.
+// 180 s therefore only covered ~1750 chars, which a full article exceeds; 600 s covers ~5900.
+// Cancellation still works because the timeout races the caller's abort signal.
+const REQUEST_TIMEOUT_MS = 600_000
 const SPEECH_ENDPOINT = 'audio/speech'
 const TRANSCRIPTION_ENDPOINT = 'audio/transcriptions'
 const DASHSCOPE_TTS_PATH = 'api/v1/services/audio/tts/SpeechSynthesizer'
