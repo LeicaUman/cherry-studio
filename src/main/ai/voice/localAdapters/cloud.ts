@@ -2,6 +2,7 @@ import { appendFile, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 import type { SpeechModelV3, TranscriptionModelV3 } from '@ai-sdk/provider'
+import { application } from '@application'
 import { app } from 'electron'
 
 import type { SpeechOptions, TranscriptionOptions } from '@cherrystudio/ai-core'
@@ -536,6 +537,12 @@ export async function saveCloudVoiceSettings(settings: CloudVoiceSettings): Prom
   }
   await writeFile(candidatePaths()[0], `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 })
   cached = undefined
+  // 音色列表变了（例如删掉 418 的旧音色），旧偏好会指向不存在的 voice 而报 voice_unavailable，这里清掉重新解析。
+  try {
+    await application.get('PreferenceService').set('feature.voice.speech.voice_id', '')
+  } catch {
+    // preference 服务未就绪时忽略
+  }
   await logVoiceFailure('cloud-config', { phase: 'saved', path: candidatePaths()[0], apiKeyLength: apiKey.length })
 }
 
