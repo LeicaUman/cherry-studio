@@ -536,7 +536,7 @@ export const cloudStreamingSpeech: SpeechOperation = {
     const output = preparation.then(async ({ config, tts, voice }) => {
       if (protocolFor(config, tts) === 'dashscope') {
         const format = {
-          sampleRate: config.sampleRate ?? DASHSCOPE_PCM_SAMPLE_RATE,
+          sampleRate: tts.sampleRate ?? DASHSCOPE_PCM_SAMPLE_RATE,
           channels: DASHSCOPE_PCM_CHANNELS
         }
         return {
