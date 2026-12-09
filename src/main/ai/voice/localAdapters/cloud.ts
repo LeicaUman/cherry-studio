@@ -377,6 +377,7 @@ export function createCloudSpeechModel(options: SpeechOptions): SpeechModelV3 {
     provider: 'cloud-voice',
     modelId: CLOUD_TTS_MODEL_ID,
     async doGenerate(input) {
+      await logVoiceFailure('speech', { phase: 'enter', voice: options.voice, chars: input.text?.length ?? 0 })
       checkAbort(input.abortSignal)
       const config = await readConfig()
       const tts = config.tts
