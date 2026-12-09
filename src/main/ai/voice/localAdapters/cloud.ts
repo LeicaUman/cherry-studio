@@ -17,10 +17,12 @@ import {
   type LocalSpeechVoice,
   type LocalVoiceModelFacts
 } from '@shared/ai/localVoice'
+import { SpeechInputKind, SpeechOutputKind, type SpeechPcmChunk } from '@shared/ai/voice'
 
 import type { LocalVoiceStatus, SpeechModelDefinition, TranscriptionModelDefinition } from '../voiceModelTypes'
 import type { VoiceEnvironment } from '../voicePlatform'
 import { checkAbort, VoiceRuntimeError } from '../VoiceRuntimeError'
+import type { SpeechOperation } from '../executionTypes'
 import { completeSpeechOperation, completeTranscriptionOperation } from './sdkOperations'
 
 /**
@@ -376,6 +378,239 @@ async function dashscopeSpeech(
   return bytes
 }
 
+// --- streaming (Bailian SSE) -------------------------------------------------
+// Measured 2026-12-10 against cosyvoice-v3-flash / longanyang: the SSE endpoint sends its
+// first byte after ~3 s while the complete 1000-char clip needs ~112 s, so read-aloud can
+// start playing almost immediately instead of waiting for the whole file. Each `data:` event
+// carries base64 signed 16-bit little-endian mono PCM (~4000 frames, ~0.167 s at 24 kHz).
+const DASHSCOPE_PCM_SAMPLE_RATE = 24_000
+const DASHSCOPE_PCM_CHANNELS = 1
+const PCM_FALLBACK_CHUNK_FRAMES = 4_000
+
+function pcm16ToSamples(base64: string): Float32Array {
+  const bytes = Buffer.from(base64, 'base64')
+  const frames = Math.floor(bytes.byteLength / 2)
+  const samples = new Float32Array(frames)
+  for (let index = 0; index < frames; index += 1) {
+    const value = bytes.readInt16LE(index * 2)
+    samples[index] = value < 0 ? value / 32_768 : value / 32_767
+  }
+  return samples
+}
+
+/** Streams PCM frames straight out of the SSE body; the caller starts playing on the first frame. */
+async function* dashscopePcmFrames(
+  input: { text: string; speed?: number; signal?: AbortSignal },
+  config: SpeechEndpointConfig,
+  voice: string
+): AsyncGenerator<Float32Array> {
+  const response = await request(
+    dashscopeUrl(trimmed(config.baseUrl)!, DASHSCOPE_TTS_PATH),
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-DashScope-SSE': 'enable',
+        ...authHeaders(config.apiKey)
+      },
+      body: JSON.stringify({
+        model: trimmed(config.model),
+        input: {
+          text: input.text,
+          voice,
+          format: 'pcm',
+          sample_rate: config.sampleRate ?? DASHSCOPE_PCM_SAMPLE_RATE
+        },
+        parameters: { rate: clampSpeed(input.speed ?? config.speed) }
+      })
+    },
+    input.signal,
+    'speech'
+  )
+  const body = response.body
+  if (!body) throw new VoiceRuntimeError('operation_failed')
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let newline = buffer.indexOf('\n')
+      while (newline >= 0) {
+        const line = buffer.slice(0, newline).replace(/\r$/, '')
+        buffer = buffer.slice(newline + 1)
+        newline = buffer.indexOf('\n')
+        if (!line.startsWith('data:')) continue
+        const payload = line.slice(5).trim()
+        if (!payload) continue
+        let event: { output?: { audio?: { data?: string } } } | undefined
+        try {
+          event = JSON.parse(payload) as { output?: { audio?: { data?: string } } }
+        } catch {
+          continue
+        }
+        const chunk = trimmed(event?.output?.audio?.data)
+        if (chunk) yield pcm16ToSamples(chunk)
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+}
+
+/** Minimal 16-bit PCM WAV reader used when the endpoint has no SSE support at all. */
+function decodePcmWav(audio: Uint8Array):
+  | { sampleRate: number; samples: Float32Array }
+  | undefined {
+  if (audio.byteLength < 44) return undefined
+  const view = new DataView(audio.buffer, audio.byteOffset, audio.byteLength)
+  const tag = (offset: number) =>
+    String.fromCharCode(audio[offset]!, audio[offset + 1]!, audio[offset + 2]!, audio[offset + 3]!)
+  if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return undefined
+  let offset = 12
+  let sampleRate = 0
+  let channels = 0
+  let bits = 0
+  let dataOffset = 0
+  let dataBytes = 0
+  while (offset + 8 <= audio.byteLength) {
+    const id = tag(offset)
+    const size = view.getUint32(offset + 4, true)
+    const payload = offset + 8
+    if (id === 'fmt ' && size >= 16) {
+      channels = view.getUint16(payload + 2, true)
+      sampleRate = view.getUint32(payload + 4, true)
+      bits = view.getUint16(payload + 14, true)
+    } else if (id === 'data') {
+      dataOffset = payload
+      dataBytes = Math.min(size, Math.max(0, audio.byteLength - payload))
+    }
+    offset = payload + size + (size % 2)
+  }
+  if (!sampleRate || channels !== 1 || bits !== 16 || dataBytes < 2) return undefined
+  const frames = Math.floor(dataBytes / 2)
+  const samples = new Float32Array(frames)
+  for (let index = 0; index < frames; index += 1) {
+    const value = view.getInt16(dataOffset + index * 2, true)
+    samples[index] = value < 0 ? value / 32_768 : value / 32_767
+  }
+  return { sampleRate, samples }
+}
+
+/**
+ * Declaring `text -> pcm-stream` is what makes the read-aloud path ask for streaming at all
+ * (`VoiceSessionService` checks the declared capabilities). Bailian streams for real; plain
+ * OpenAI-compatible endpoints synthesize the clip and are sliced afterwards, so they keep working.
+ */
+export const cloudStreamingSpeech: SpeechOperation = {
+  input: SpeechInputKind.Text,
+  output: SpeechOutputKind.PcmStream,
+  start(input, options, signal) {
+    const controller = new AbortController()
+    const lifetime = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+    let cancelled = false
+    let settle: () => void = () => undefined
+    const closed = new Promise<void>((resolve) => {
+      settle = resolve
+    })
+
+    const preparation = (async () => {
+      checkAbort(lifetime)
+      const config = await readConfig()
+      const tts = config.tts
+      if (!isSpeechReady(tts) || !tts) throw new VoiceRuntimeError('model_required')
+      const voice = trimmed(options.voice) ?? trimmed(tts.voice) ?? trimmed(tts.voices?.[0]?.id)
+      if (!voice) throw new VoiceRuntimeError('voice_unavailable')
+      await logVoiceFailure('speech', {
+        phase: 'enter',
+        voice,
+        chars: input.text.length,
+        transport: 'stream',
+        protocol: protocolFor(config, tts)
+      })
+      return { config, tts, voice }
+    })()
+
+    const output = preparation.then(async ({ config, tts, voice }) => {
+      if (protocolFor(config, tts) === 'dashscope') {
+        const format = {
+          sampleRate: config.sampleRate ?? DASHSCOPE_PCM_SAMPLE_RATE,
+          channels: DASHSCOPE_PCM_CHANNELS
+        }
+        return {
+          kind: SpeechOutputKind.PcmStream,
+          format,
+          chunks: {
+            async *[Symbol.asyncIterator]() {
+              let frames = 0
+              try {
+                for await (const samples of dashscopePcmFrames(
+                  { text: input.text, speed: options.speed, signal: lifetime },
+                  tts,
+                  voice
+                )) {
+                  if (cancelled) return
+                  yield { startFrame: frames, samples } as SpeechPcmChunk
+                  frames += samples.length
+                }
+                await logVoiceFailure('speech', {
+                  phase: 'stream_end',
+                  frames,
+                  voice,
+                  protocol: 'dashscope'
+                })
+              } finally {
+                settle()
+              }
+            }
+          }
+        }
+      }
+
+      const audio = await openAiSpeech(
+        { text: input.text, outputFormat: 'wav', abortSignal: lifetime },
+        tts,
+        voice
+      )
+      const decoded = decodePcmWav(audio)
+      if (!decoded) throw new VoiceRuntimeError('invalid_audio')
+      return {
+        kind: SpeechOutputKind.PcmStream,
+        format: { sampleRate: decoded.sampleRate, channels: 1 },
+        chunks: {
+          async *[Symbol.asyncIterator]() {
+            try {
+              for (let offset = 0; offset < decoded.samples.length; offset += PCM_FALLBACK_CHUNK_FRAMES) {
+                if (cancelled) return
+                yield {
+                  startFrame: offset,
+                  samples: decoded.samples.subarray(offset, offset + PCM_FALLBACK_CHUNK_FRAMES)
+                } as SpeechPcmChunk
+              }
+            } finally {
+              settle()
+            }
+          }
+        }
+      }
+    })
+
+    void output.catch(() => settle())
+    return {
+      output,
+      completed: closed,
+      closed,
+      cancel: async () => {
+        cancelled = true
+        controller.abort()
+        await closed
+      }
+    }
+  }
+}
+
 export function createCloudSpeechModel(options: SpeechOptions): SpeechModelV3 {
   return {
     specificationVersion: 'v3',
@@ -575,7 +810,7 @@ export const cloudSpeechDefinition: SpeechModelDefinition = {
   support: (_environment: VoiceEnvironment) => VoiceModelSupport.Supported,
   describe: () => ({ ...facts(CLOUD_TTS_MODEL_ID), localeSelection: null, resourceOperations: [] }),
   status: (_options, signal) => getCloudSpeechStatus(signal),
-  speechOperations: [completeSpeechOperation(createCloudSpeechModel)],
+  speechOperations: [completeSpeechOperation(createCloudSpeechModel), cloudStreamingSpeech],
   voices: async (signal) => {
     checkAbort(signal)
     const config = await readConfig()
