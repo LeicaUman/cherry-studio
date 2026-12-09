@@ -3,6 +3,9 @@ name: Local Voice Build
 # Personal fork helper: builds a Windows x64 package that carries the
 # OpenAI-compatible cloud voice adapters (see src/main/ai/voice/localAdapters/cloud.ts).
 on:
+  push:
+    branches:
+      - "local/2026-12-08-cloud-voice"
   workflow_dispatch:
     inputs:
       ref:
@@ -26,7 +29,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.inputs.ref }}
+          ref: ${{ github.event.inputs.ref || github.ref_name }}
           fetch-depth: 1
           submodules: false
 
@@ -92,3 +95,4 @@ jobs:
             echo "Artifacts:"
             ls -la dist/*-win-x64-portable.exe dist/*-win-x64-setup.exe 2>/dev/null || echo "none"
           } >> $GITHUB_STEP_SUMMARY
+
