@@ -18,7 +18,7 @@ import {
 import type { SpeechModelDefinition } from '../voiceModelTypes'
 import type { VoiceEnvironment } from '../voicePlatform'
 import { checkAbort, VoiceRuntimeError } from '../VoiceRuntimeError'
-import { logVoiceFailure } from './cloud'
+import { logVoiceFailure } from './voiceLog'
 import { decodeEdgeAudio } from './edgeAudio'
 import { completeSpeechOperation } from './sdkOperations'
 
