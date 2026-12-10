@@ -28,7 +28,7 @@ const TTS_VOICES = ['longanyang']
 const ASR_MODELS = ['qwen3-asr-flash', 'paraformer-v2', 'qwen-audio-asr']
 
 const EMPTY: CloudVoiceSettingsState = {
-  protocol: 'dashscope',
+  protocol: 'openai',
   baseUrl: 'https://dashscope.aliyuncs.com',
   apiKey: '',
   ttsModel: 'cosyvoice-v3-flash',
@@ -111,7 +111,6 @@ export function CloudVoiceSettings() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="dashscope">{t('settings.voice.cloud.protocol_dashscope')}</SelectItem>
             <SelectItem value="openai">{t('settings.voice.cloud.protocol_openai')}</SelectItem>
           </SelectContent>
         </Select>

@@ -208,12 +208,36 @@ function voiceLocale(voice: { locale?: string } | undefined): string {
 }
 
 /** 实测 cosyvoice-v3-flash 仅 longanyang 返回 200，其余系统音色均 418 Invalid voice（2026-12-09 用真实 key 逐个验证）。 */
+/**
+ * 实测可用的音色（2026-12-10 用真实 key 逐个验证，全部 200 且拿到音频）。
+ * cosyvoice 系列只有 longanyang 可用；其余英文名音色走 qwen3-tts-flash。
+ * 桥按音色名分派上游：long* -> SpeechSynthesizer，其它 -> multimodal-generation。
+ */
 export const DASHSCOPE_TTS_VOICES: readonly { id: string; name: string; locale: string }[] = [
-  { id: 'longanyang', name: '龙安阳 · 男声', locale: 'zh-CN' }
+  { id: 'longanyang', name: '龙安阳 · 男声', locale: 'zh-CN' },
+  { id: 'Cherry', name: 'Cherry', locale: 'zh-CN' },
+  { id: 'Serena', name: 'Serena', locale: 'zh-CN' },
+  { id: 'Ethan', name: 'Ethan', locale: 'zh-CN' },
+  { id: 'Chelsie', name: 'Chelsie', locale: 'zh-CN' },
+  { id: 'Dylan', name: 'Dylan', locale: 'zh-CN' },
+  { id: 'Jada', name: 'Jada', locale: 'zh-CN' },
+  { id: 'Sunny', name: 'Sunny', locale: 'zh-CN' },
+  { id: 'Nofish', name: 'Nofish', locale: 'zh-CN' },
+  { id: 'Katerina', name: 'Katerina', locale: 'zh-CN' },
+  { id: 'Elias', name: 'Elias', locale: 'zh-CN' },
+  { id: 'Li', name: 'Li', locale: 'zh-CN' },
+  { id: 'Marcus', name: 'Marcus', locale: 'zh-CN' },
+  { id: 'Roy', name: 'Roy', locale: 'zh-CN' },
+  { id: 'Peter', name: 'Peter', locale: 'zh-CN' },
+  { id: 'Rocky', name: 'Rocky', locale: 'zh-CN' },
+  { id: 'Kiki', name: 'Kiki', locale: 'zh-CN' },
+  { id: 'Eric', name: 'Eric', locale: 'zh-CN' },
+  { id: 'Jennifer', name: 'Jennifer', locale: 'zh-CN' },
+  { id: 'Ryan', name: 'Ryan', locale: 'zh-CN' }
 ]
 
 /** 百炼常用合成/识别模型（写进配置的 model 字段）。 */
-export const DASHSCOPE_TTS_MODELS: readonly string[] = ['cosyvoice-v3-flash', 'cosyvoice-v2', 'qwen-tts']
+export const DASHSCOPE_TTS_MODELS: readonly string[] = ['cosyvoice-v3-flash', 'cosyvoice-v3-plus', 'qwen3-tts-flash']
 export const DASHSCOPE_ASR_MODELS: readonly string[] = ['qwen3-asr-flash', 'paraformer-v2', 'qwen-audio-asr']
 
 function configuredVoices(root: CloudVoiceConfig, config: SpeechEndpointConfig | undefined): LocalSpeechVoice[] {
@@ -238,7 +262,12 @@ function configuredVoices(root: CloudVoiceConfig, config: SpeechEndpointConfig |
     }))
     return [{ id, name: id, locale: CLOUD_ASR_DEFAULT_LOCALE, languages: CLOUD_ASR_LOCALES }, ...presets]
   }
-  return [{ id, name: id, locale: CLOUD_ASR_DEFAULT_LOCALE, languages: CLOUD_ASR_LOCALES }]
+  // OpenAI 协议同样暴露完整预设列表（首个是当前配置值），否则设置页只能选到一个音色。
+  const presets = DASHSCOPE_TTS_VOICES.filter((voice) => voice.id !== id).map((voice) => ({
+    ...voice,
+    languages: CLOUD_ASR_LOCALES
+  }))
+  return [{ id, name: id, locale: CLOUD_ASR_DEFAULT_LOCALE, languages: CLOUD_ASR_LOCALES }, ...presets]
 }
 
 function languageSubtag(locale: string | undefined): string | undefined {
