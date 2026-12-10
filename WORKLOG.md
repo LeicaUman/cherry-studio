@@ -101,3 +101,11 @@ C:\Users\<user>\Desktop\CherryStudio-Edge语音版\
 仓库：C:\My Apps\CherryVoice  (分支 local/2026-12-08-cloud-voice)
 构建：LeicaUman/concat-build → workflow `build-cherry-voice.yml`（只传 portable）
 ```
+
+## 追加记录 2026-12-10 16:xx —— rebase 丢改动（我的错）
+
+**现象**：用户下载的 329 MB 包里没有「云端语音合成 (OpenAI 兼容)」，下拉只有 Edge。
+**证据**：`src/main/ai/voice/localAdapters.ts` 只剩 `edgeSpeechDefinition`，`cloudSpeechDefinition` / `cloudTranscriptionDefinition` 的 import 与注册全部消失；解包产物 `app.asar` 内 `cloud-voice::openai-tts` = False。
+**根因**：`1bf6903 feat(voice): 同时启用百炼云端适配器与 Edge` 在 rebase 到 v2.2.7 时丢失，我一直假定它在，导致连续几轮都在"缺功能"的包上验证。
+**教训（新增规则）**：**每次构建产物必须 `Select-String` 校验关键字符串存在再交给用户**，不能假定源码等于产物。
+**修复**：补回 import 与两个数组条目（commit 见 git log），重新构建。
