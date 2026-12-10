@@ -1,6 +1,7 @@
 import { application } from '@application'
 import { VoiceRuntimeError, voiceIpcError } from '@main/ai/voice/VoiceRuntimeError'
 import type { VoiceOwner, VoiceSessionService } from '@main/ai/voice/VoiceSessionService'
+import { getCloudVoiceSettings, saveCloudVoiceSettings, testCloudSpeech } from '@main/ai/voice/localAdapters/cloud'
 import type { voiceRequestSchemas } from '@shared/ipc/schemas/voice'
 import type { IpcHandlersFor, WindowId } from '@shared/ipc/types'
 
@@ -17,7 +18,18 @@ async function callVoice<T>(
   }
 }
 
+async function withVoiceError<T>(operation: () => T | Promise<T>): Promise<T> {
+  try {
+    return await operation()
+  } catch (error) {
+    throw voiceIpcError(error)
+  }
+}
+
 export const voiceHandlers: IpcHandlersFor<typeof voiceRequestSchemas> = {
+  'ai.voice.cloud.get': () => withVoiceError(() => getCloudVoiceSettings()),
+  'ai.voice.cloud.set': (input) => withVoiceError(() => saveCloudVoiceSettings(input)),
+  'ai.voice.cloud.test': () => withVoiceError(() => testCloudSpeech()),
   'ai.voice.transcription.start': (input, { senderId }) =>
     callVoice(senderId, (service, owner) => service.startStreamingTranscription(owner, input)),
   'ai.voice.input.write': (input, { senderId }) =>

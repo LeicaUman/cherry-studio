@@ -7,6 +7,9 @@ import {
   KOKORO_TTS_MODEL_ID,
   FUNASR_MODEL_ID,
   QWEN3_ASR_MODEL_ID,
+  CLOUD_ASR_MODEL_ID,
+  CLOUD_TTS_MODEL_ID,
+  EDGE_TTS_MODEL_ID,
   LOCAL_VOICE_MODEL_IDS,
   type LocalVoiceModelDescriptor,
   VoiceModelSupport,
@@ -62,10 +65,25 @@ const sourceEntityId = z
 const sessionAdmission = request.extend({ sourceEntityId: sourceEntityId.optional() })
 const abort = session.extend({ requestId: z.uuid() })
 const modelId = z.enum(LOCAL_VOICE_MODEL_IDS)
-const asrModelId = z.enum([APPLE_ASR_MODEL_ID, WINDOWS_ASR_MODEL_ID, FUNASR_MODEL_ID, QWEN3_ASR_MODEL_ID])
+const asrModelId = z.enum([
+  APPLE_ASR_MODEL_ID,
+  WINDOWS_ASR_MODEL_ID,
+  FUNASR_MODEL_ID,
+  QWEN3_ASR_MODEL_ID,
+  CLOUD_ASR_MODEL_ID
+])
 const speechInput = sessionAdmission
   .extend({
-    modelId: z.enum([APPLE_TTS_MODEL_ID, WINDOWS_TTS_MODEL_ID, QWEN3_TTS_MODEL_ID, KOKORO_TTS_MODEL_ID]).optional(),
+    modelId: z
+      .enum([
+        APPLE_TTS_MODEL_ID,
+        WINDOWS_TTS_MODEL_ID,
+        QWEN3_TTS_MODEL_ID,
+        KOKORO_TTS_MODEL_ID,
+        CLOUD_TTS_MODEL_ID,
+        EDGE_TTS_MODEL_ID
+      ])
+      .optional(),
     text: z.string().trim().min(1).max(10_000),
     preferStream: z.boolean().optional(),
     textStream: z.literal(true).optional(),
@@ -168,9 +186,29 @@ const voiceStatus = z.strictObject({
     .enum(Object.keys(voiceErrorCodes) as [keyof typeof voiceErrorCodes, ...Array<keyof typeof voiceErrorCodes>])
     .optional()
 })
-const speechModelId = z.enum([APPLE_TTS_MODEL_ID, WINDOWS_TTS_MODEL_ID, QWEN3_TTS_MODEL_ID, KOKORO_TTS_MODEL_ID])
+const speechModelId = z.enum([
+  APPLE_TTS_MODEL_ID,
+  WINDOWS_TTS_MODEL_ID,
+  QWEN3_TTS_MODEL_ID,
+  KOKORO_TTS_MODEL_ID,
+  CLOUD_TTS_MODEL_ID,
+  EDGE_TTS_MODEL_ID
+])
+
+const cloudVoiceSettings = z.strictObject({
+  protocol: z.enum(['openai', 'dashscope']),
+  baseUrl: z.string().max(512),
+  apiKey: z.string().max(512),
+  ttsModel: z.string().max(200),
+  ttsVoice: z.string().max(200),
+  asrModel: z.string().max(200)
+})
+const cloudVoiceTestResult = z.strictObject({ ok: z.boolean(), message: z.string().max(200).optional() })
 
 export const voiceRequestSchemas = {
+  'ai.voice.cloud.get': defineRoute({ input: z.void(), output: cloudVoiceSettings }),
+  'ai.voice.cloud.set': defineRoute({ input: cloudVoiceSettings, output: z.void() }),
+  'ai.voice.cloud.test': defineRoute({ input: z.void(), output: cloudVoiceTestResult }),
   'ai.voice.resources.open_settings': defineRoute({ input: z.void(), output: z.void() }),
   'ai.voice.transcription.resolve': defineRoute({
     input: z.strictObject({ modelId: asrModelId.optional(), language: transcriptionLanguage.optional() }),
