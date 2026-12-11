@@ -6886,6 +6886,7 @@
   "settings.voice.microphone.unnamed": "麦克风 {{number}}",
   "settings.voice.model.apple_asr": "Apple 系统语音识别",
   "settings.voice.model.apple_tts": "Apple 系统语音",
+  "settings.voice.model.edge_tts": "Edge 在线语音（微软神经音色）",
   "settings.voice.model.funasr": "FunASR Nano",
   "settings.voice.model.kokoro_tts": "Kokoro v1.1（中英文混读）",
   "settings.voice.model.qwen3_asr": "Qwen3-ASR 1.7B (8-bit)",
