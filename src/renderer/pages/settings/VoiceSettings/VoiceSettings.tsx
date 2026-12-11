@@ -53,6 +53,7 @@ import {
   FUNASR_MODEL_ID,
   QWEN3_ASR_MODEL_ID,
   DOWNLOADABLE_TRANSCRIPTION_BUNDLES,
+  EDGE_TTS_MODEL_ID,
   QWEN3_TTS_MODEL_ID,
   KOKORO_TTS_MODEL_ID,
   DOWNLOADABLE_SPEECH_BUNDLES,
@@ -123,7 +124,8 @@ const MODEL_LABEL_KEYS: Record<LocalVoiceModelId, string> = {
   [FUNASR_MODEL_ID]: 'settings.voice.model.funasr',
   [QWEN3_ASR_MODEL_ID]: 'settings.voice.model.qwen3_asr',
   [WINDOWS_ASR_MODEL_ID]: 'settings.voice.model.windows_asr',
-  [WINDOWS_TTS_MODEL_ID]: 'settings.voice.model.windows_tts'
+  [WINDOWS_TTS_MODEL_ID]: 'settings.voice.model.windows_tts',
+  [EDGE_TTS_MODEL_ID]: 'settings.voice.model.edge_tts'
 }
 
 function statusKey(status: StatusState): string {
