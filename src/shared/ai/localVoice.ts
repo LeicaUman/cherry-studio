@@ -31,7 +31,7 @@ export const DOWNLOADABLE_TRANSCRIPTION_BUNDLES = {
   [FUNASR_MODEL_ID]: FUNASR_BUNDLE_ID,
   [QWEN3_ASR_MODEL_ID]: QWEN3_ASR_BUNDLE_ID
 } as const
-/** Microsoft Edge "Read Aloud" neural voices; online, no key needed. */
+/** Microsoft Edge Read Aloud neural voices; online, no key needed. */
 export const EDGE_TTS_MODEL_ID = 'cloud-voice::edge-tts' as const
 export const SHERPA_VOICE_SUPPORTED_PLATFORM_KEYS = [
   'darwin-arm64',
@@ -162,7 +162,7 @@ export const LOCAL_VOICE_MODELS: readonly LocalVoiceModelFacts[] = Object.freeze
     inputModalities: Object.freeze([MODALITY.AUDIO]),
     outputModalities: Object.freeze([MODALITY.TEXT]),
     supportsStreaming: false
-  })  }),
+  }),
   Object.freeze({
     id: EDGE_TTS_MODEL_ID,
     providerId: 'local-voice',
