@@ -333,7 +333,7 @@ export async function getCloudTranscriptionStatus(signal?: AbortSignal): Promise
 }
 
 async function openAiSpeech(
-  input: { text: string; outputFormat?: string; abortSignal?: AbortSignal },
+  input: { text: string; outputFormat?: string; abortSignal?: AbortSignal; speed?: number },
   config: SpeechEndpointConfig,
   voice: string
 ): Promise<Uint8Array> {
@@ -348,7 +348,7 @@ async function openAiSpeech(
         input: input.text,
         voice,
         response_format: responseFormat,
-        speed: clampSpeed(config.speed)
+        speed: clampSpeed(input.speed ?? config.speed)
       })
     },
     input.abortSignal,
@@ -792,13 +792,17 @@ export async function getCloudVoiceSettings(): Promise<CloudVoiceSettings> {
 export async function saveCloudVoiceSettings(settings: CloudVoiceSettings): Promise<void> {
   const baseUrl = trimmed(settings.baseUrl) ?? ''
   const apiKey = trimmed(settings.apiKey) ?? ''
+  // 保留已有 voice：表单里的 ttsVoice 可能是打开设置时拍的快照，
+  // 用户后来用「朗读语音」换过音色，直接拿表单值写回会把选择覆盖回去。
+  const previous = await readConfig()
+  const keptVoice = trimmed(previous.tts?.voice) ?? trimmed(settings.ttsVoice) ?? ''
   const value: CloudVoiceConfig = {
     protocol: settings.protocol,
     tts: {
       baseUrl,
       apiKey,
       model: trimmed(settings.ttsModel) ?? '',
-      voice: trimmed(settings.ttsVoice) ?? '',
+      voice: keptVoice,
       format: 'wav',
       sampleRate: 24_000
     },
@@ -806,9 +810,16 @@ export async function saveCloudVoiceSettings(settings: CloudVoiceSettings): Prom
   }
   await writeFile(candidatePaths()[0], `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 })
   cached = undefined
-  // 音色列表变了（例如删掉 418 的旧音色），旧偏好会指向不存在的 voice 而报 voice_unavailable，这里清掉重新解析。
+  // 只在当前音色偏好真的失效（不在可选列表里）时才清，否则保留用户选的音色。
+  // 以前这里无条件清空，导致改任何一个选项都会把「朗读语音」重置掉。
   try {
-    await application.get('PreferenceService').set('feature.voice.speech.voice_id', '')
+    const preference = application.get('PreferenceService')
+    const chosen = await preference.get('feature.voice.speech.voice_id')
+    const available = configuredVoices(value, value.tts).map((voice) => voice.id)
+    if (typeof chosen !== 'string' || !chosen || !available.includes(chosen)) {
+      await preference.set('feature.voice.speech.voice_id', '')
+      await logVoiceFailure('cloud-config', { phase: 'voice-reset', chosen: chosen ?? '', available: available.length })
+    }
   } catch {
     // preference 服务未就绪时忽略
   }

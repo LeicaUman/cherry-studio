@@ -26,13 +26,6 @@ interface CloudVoiceSettingsState {
 // 只列实测存在的模型（2026-12-10 用真实 key 逐个验证）：
 //   cosyvoice-v2 / wqen-tts 实测 404 Model not exist，已从下拉移除
 const TTS_MODELS = ['cosyvoice-v3-flash', 'cosyvoice-v3-plus', 'qwen3-tts-flash']
-// 实测能拿到音频的 20 个音色；桥按音色名分派上游，模型字段不参与路由
-const TTS_VOICES = [
-  'longanyang',
-  'Cherry', 'Serena', 'Ethan', 'Chelsie', 'Dylan', 'Jada', 'Sunny',
-  'Nofish', 'Katerina', 'Elias', 'Li', 'Marcus', 'Roy', 'Peter',
-  'Rocky', 'Kiki', 'Eric', 'Jennifer', 'Ryan'
-]
 // paraformer-v2 / qwen-audio-asr 未实测，先不列，避免又出现“选了就不工作”
 const ASR_MODELS = ['qwen3-asr-flash']
 
@@ -156,22 +149,6 @@ export function CloudVoiceSettings() {
             {TTS_MODELS.map((model) => (
               <SelectItem key={model} value={model}>
                 {model}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </SettingRow>
-      <SettingDivider />
-      <SettingRow className="flex-wrap gap-3">
-        <SettingRowTitle>{t('settings.voice.cloud.tts_voice')}</SettingRowTitle>
-        <Select value={value.ttsVoice} onValueChange={(ttsVoice) => update({ ttsVoice })}>
-          <SelectTrigger variant="ghost" size="sm" className={settingsControlClasses.select}>
-            <SelectValue placeholder="longanyang" />
-          </SelectTrigger>
-          <SelectContent>
-            {TTS_VOICES.map((voice) => (
-              <SelectItem key={voice} value={voice}>
-                {voice}
               </SelectItem>
             ))}
           </SelectContent>
