@@ -238,7 +238,14 @@ export const DASHSCOPE_TTS_VOICES: readonly { id: string; name: string; locale: 
 
 /** 百炼常用合成/识别模型（写进配置的 model 字段）。 */
 export const DASHSCOPE_TTS_MODELS: readonly string[] = ['cosyvoice-v3-flash', 'cosyvoice-v3-plus', 'qwen3-tts-flash']
-export const DASHSCOPE_ASR_MODELS: readonly string[] = ['qwen3-asr-flash', 'paraformer-v2', 'qwen-audio-asr']
+// 2026-12-11 实测（真 key，走百炼原生 multimodal-generation 同步接口）：
+//   qwen3-asr-flash              200 能出文字           ← 唯一可用
+//   qwen-audio-3.0-asr-flash     400 UNSUPPORTED_FORMAT 需要另配 format/上传协议
+//   fun-asr-flash-2026-06-15     400 同上
+//   paraformer-v2                400 url error          异步任务 + 公网 URL，不是同步接口
+//   qwen3-asr-flash-realtime     200 但只回 request_id，不出文字
+// 所以清单只保留实测能出字的那一个，与设置页下拉保持单一真源。
+export const DASHSCOPE_ASR_MODELS: readonly string[] = ['qwen3-asr-flash']
 
 function configuredVoices(root: CloudVoiceConfig, config: SpeechEndpointConfig | undefined): LocalSpeechVoice[] {
   if (!config) return []
