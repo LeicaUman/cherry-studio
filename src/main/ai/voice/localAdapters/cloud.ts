@@ -850,7 +850,10 @@ export const cloudSpeechDefinition: SpeechModelDefinition = {
   support: (_environment: VoiceEnvironment) => VoiceModelSupport.Supported,
   describe: () => ({ ...facts(CLOUD_TTS_MODEL_ID), localeSelection: null, resourceOperations: [] }),
   status: (_options, signal) => getCloudSpeechStatus(signal),
-  speechOperations: [completeSpeechOperation(createCloudSpeechModel), cloudStreamingSpeech],
+  // 2026-12-11：云端朗读不再注册流式（PcmStream）实现。实测流式路径在渲染进程侧不出声、
+  // 不报错、播放条卡在「加载中」，而 12-10 验证过出声走的是非流式路径（整段 WAV → 播放器）。
+  // 非流式仍然支持长文本：切段、并发、缓存都在本机桥里做。等流式真正验收通过再打开。
+  speechOperations: [completeSpeechOperation(createCloudSpeechModel)],
   voices: async (signal) => {
     checkAbort(signal)
     const config = await readConfig()
